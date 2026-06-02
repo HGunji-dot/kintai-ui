@@ -36,12 +36,16 @@ const EXCEL_COL = {
   KYUJITSU_OT: 8,
 } as const;
 
-// 時間列（[h]:mm 表示を適用する）
-const TIME_COLS = new Set<number>([
+// 10進時間列（26時間30分→26.50 のように小数表示する）
+const DECIMAL_HOUR_COLS = new Set<number>([
   EXCEL_COL.ROUDOU_JIKAN,
   EXCEL_COL.CHIKOKU,
   EXCEL_COL.HEIJITSU_OT,
+  EXCEL_COL.KYUJITSU_OT,
 ]);
+
+// 10進時間セルの表示書式（常に小数第2位まで）
+const DECIMAL_HOUR_FORMAT = "0.00";
 
 const DATA_START_ROW = 5; // 0-based（Excel 行番号は +1）
 
@@ -50,8 +54,10 @@ function toNum(v: string): number {
   return parseFloat(v) || 0;
 }
 
-function toExcelTime(hours: string | number): number {
-  return (parseFloat(String(hours)) || 0) / 24;
+// 時間数を小数第2位で丸める（保存値そのものを丸めるので SUM も一致する）
+function roundHours(hours: string | number): number {
+  const n = parseFloat(String(hours)) || 0;
+  return Math.round(n * 100) / 100;
 }
 
 function cellAddr(row: number, col: number): string {
@@ -88,8 +94,8 @@ function setCell(
   const addr = cellAddr(row, col);
   const existing = (ws[addr] as XLSX.CellObject) || {};
   ws[addr] = { ...existing, v: value, t: type };
-  if (TIME_COLS.has(col)) {
-    (ws[addr] as XLSX.CellObject).z = "[h]:mm";
+  if (DECIMAL_HOUR_COLS.has(col)) {
+    (ws[addr] as XLSX.CellObject).z = DECIMAL_HOUR_FORMAT;
   }
 }
 
@@ -200,12 +206,12 @@ export function convertKintai(
     setCell(newSheet, currentRow, EXCEL_COL.NAME, name, "s");
     setCell(newSheet, currentRow, EXCEL_COL.ROUDOU_DAYS, roudouDays, "n");
     setCell(newSheet, currentRow, EXCEL_COL.SHUKKIN, shukkinDays, "n");
-    setCell(newSheet, currentRow, EXCEL_COL.ROUDOU_JIKAN, toExcelTime(roudouJikan), "n");
+    setCell(newSheet, currentRow, EXCEL_COL.ROUDOU_JIKAN, roundHours(roudouJikan), "n");
     setCell(newSheet, currentRow, EXCEL_COL.YUKYU, yukyu, "n");
     setCell(newSheet, currentRow, EXCEL_COL.KEKKIN, kekkin, "n");
-    setCell(newSheet, currentRow, EXCEL_COL.CHIKOKU, toExcelTime(chikoku), "n");
-    setCell(newSheet, currentRow, EXCEL_COL.HEIJITSU_OT, toExcelTime(heijitsuOT), "n");
-    setCell(newSheet, currentRow, EXCEL_COL.KYUJITSU_OT, kyujitsuOT, "n");
+    setCell(newSheet, currentRow, EXCEL_COL.CHIKOKU, roundHours(chikoku), "n");
+    setCell(newSheet, currentRow, EXCEL_COL.HEIJITSU_OT, roundHours(heijitsuOT), "n");
+    setCell(newSheet, currentRow, EXCEL_COL.KYUJITSU_OT, roundHours(kyujitsuOT), "n");
 
     currentRow++;
   }
@@ -248,9 +254,12 @@ export function convertKintai(
         sumVal += parseFloat(String(cell.v)) || 0;
       }
     }
+    if (DECIMAL_HOUR_COLS.has(col)) {
+      sumVal = Math.round(sumVal * 100) / 100;
+    }
     newSheet[addr] = { t: "n", f: sumFormula(col), v: sumVal };
-    if (TIME_COLS.has(col)) {
-      (newSheet[addr] as XLSX.CellObject).z = "[h]:mm";
+    if (DECIMAL_HOUR_COLS.has(col)) {
+      (newSheet[addr] as XLSX.CellObject).z = DECIMAL_HOUR_FORMAT;
     }
   }
 
